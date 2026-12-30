@@ -1,0 +1,203 @@
+parameters:
+  # ── DocGen core ─────────────────────────────────────────────────────────────
+  - name: orgUrl
+    default: '$(System.TeamFoundationCollectionUri)'
+  - name: apiUrl
+    default: 'http://<DOCGEN_HOST>:<PORT>/jsonDocument/create'
+  - name: templateFile
+    default: 'http://<TEMPLATE_SERVICE_HOST>/templates/shared/SVD/Software Version Description.dotx'
+  - name: templateFileName
+    default: ''
+  - name: uploadBucket
+    default: '$(System.TeamProject)'
+  - name: outputFolder
+    default: '$(Build.ArtifactStagingDirectory)'
+  - name: targetFolder
+    default: '$(Build.ArtifactStagingDirectory)'
+  # ── Range type ───────────────────────────────────────────────────────────────
+  - name: rangeType
+    default: 'pipeline'
+  # ── Pipeline-range parameters ────────────────────────────────────────────────
+  - name: fromBuildId
+    default: ''
+  - name: toBuildId
+    default: ''
+  # ── Release-range parameters ─────────────────────────────────────────────────
+  - name: releaseDefinitionId
+    default: ''
+  - name: releaseDefinitionName
+    default: ''
+  - name: fromReleaseId
+    default: ''
+  - name: toReleaseId
+    default: ''
+  # ── Content-control options ──────────────────────────────────────────────────
+  - name: includePullRequests
+    default: 'false'
+  - name: includePullRequestWorkItems
+    default: 'false'
+  - name: includeChangeDescription
+    default: 'false'
+  - name: includeCommittedBy
+    default: 'false'
+  - name: includeUnlinkedCommits
+    default: 'false'
+  - name: replaceTaskWithParent
+    default: 'false'
+  - name: compareMode
+    default: 'consecutive'
+  - name: requestedByBuild
+    default: 'true'
+  - name: excludedRepoNames
+    default: ''
+  # ── Document section parameters ──────────────────────────────────────────────
+  - name: systemOverviewQueryUrl
+    default: ''
+  - name: knownBugsQueryUrl
+    default: ''
+  - name: attachmentWikiUrl
+    default: ''
+  # ── Work item options ────────────────────────────────────────────────────────
+  - name: linkedWiEnabled
+    default: 'false'
+  - name: linkedWiTypes
+    default: 'both'
+  - name: linkedWiRelationship
+    default: 'both'
+  - name: workItemFilterEnabled
+    default: 'false'
+  - name: workItemFilterTypes
+    default: ''
+  - name: workItemFilterStates
+    default: ''
+  # ── JFrog / Artifactory ──────────────────────────────────────────────────────
+  - name: publishJfrog
+    default: true
+  - name: artifactoryService
+    default: 'jfrog-artifactory'
+  - name: JfrogBuildInfo
+    default: true
+  - name: publishJfrogSvdInfo
+    default: true
+  - name: JfrogBuildName
+    default: '$(Build.DefinitionName)'
+  - name: JfrogBuildNumber
+    default: '$(Build.BuildNumber)'
+  # ── Email ────────────────────────────────────────────────────────────────────
+  - name: sendEmail
+    default: 'false'
+  - name: mailFrom
+    default: '<SENDER_EMAIL>'
+  - name: mailTo
+    default: ' '
+  - name: mailCC
+    default: ' '
+  - name: mailSubject
+    default: 'DocGen output for $(Build.DefinitionName) Version $(Build.BuildNumber)'
+  - name: smtpServer
+    default: '<SMTP_SERVER_HOST>'
+  - name: smtpPort
+    default: '25'
+
+jobs:
+- job: SVD
+  displayName: Create SVD
+  pool:
+    name: 'windows'
+  steps:
+  - checkout: DevOpsTemplates
+    path: 'DevOpsTemplates'
+
+  - powershell: |
+      $scriptPath = Join-Path "$(Agent.BuildDirectory)" "DevOpsTemplates/scripts/Invoke-SvdGeneration.ps1"
+      if (-not (Test-Path $scriptPath)) {
+        throw "Script not found at: $scriptPath"
+      }
+
+      & $scriptPath `
+        -OrgUrl                      '${{ parameters.orgUrl }}' `
+        -ApiUrl                      '${{ parameters.apiUrl }}' `
+        -TemplateFile                '${{ parameters.templateFile }}' `
+        -TemplateFileName            '${{ parameters.templateFileName }}' `
+        -Token                       $env:TFS_PAT `
+        -RangeType                   '${{ parameters.rangeType }}' `
+        -FromBuildId                 '${{ parameters.fromBuildId }}' `
+        -ToBuildId                   '${{ parameters.toBuildId }}' `
+        -ReleaseDefinitionId         '${{ parameters.releaseDefinitionId }}' `
+        -ReleaseDefinitionName       '${{ parameters.releaseDefinitionName }}' `
+        -FromReleaseId               '${{ parameters.fromReleaseId }}' `
+        -ToReleaseId                 '${{ parameters.toReleaseId }}' `
+        -IncludePullRequests         '${{ parameters.includePullRequests }}' `
+        -IncludePullRequestWorkItems '${{ parameters.includePullRequestWorkItems }}' `
+        -IncludeChangeDescription    '${{ parameters.includeChangeDescription }}' `
+        -IncludeCommittedBy          '${{ parameters.includeCommittedBy }}' `
+        -IncludeUnlinkedCommits      '${{ parameters.includeUnlinkedCommits }}' `
+        -ReplaceTaskWithParent       '${{ parameters.replaceTaskWithParent }}' `
+        -CompareMode                 '${{ parameters.compareMode }}' `
+        -RequestedByBuild            '${{ parameters.requestedByBuild }}' `
+        -ExcludedRepoNames           '${{ parameters.excludedRepoNames }}' `
+        -SystemOverviewQueryUrl      '${{ parameters.systemOverviewQueryUrl }}' `
+        -KnownBugsQueryUrl           '${{ parameters.knownBugsQueryUrl }}' `
+        -AttachmentWikiUrl           '${{ parameters.attachmentWikiUrl }}' `
+        -LinkedWiEnabled             '${{ parameters.linkedWiEnabled }}' `
+        -LinkedWiTypes               '${{ parameters.linkedWiTypes }}' `
+        -LinkedWiRelationship        '${{ parameters.linkedWiRelationship }}' `
+        -WorkItemFilterEnabled       '${{ parameters.workItemFilterEnabled }}' `
+        -WorkItemFilterTypes         '${{ parameters.workItemFilterTypes }}' `
+        -WorkItemFilterStates        '${{ parameters.workItemFilterStates }}' `
+        -OutputFolder                '${{ parameters.outputFolder }}' `
+        -UploadBucket                '${{ parameters.uploadBucket }}' `
+        -SendEmail                   '${{ parameters.sendEmail }}' `
+        -MailFrom                    '${{ parameters.mailFrom }}' `
+        -MailTo                      '${{ parameters.mailTo }}' `
+        -MailCC                      '${{ parameters.mailCC }}' `
+        -MailSubject                 '${{ parameters.mailSubject }}' `
+        -SmtpServer                  '${{ parameters.smtpServer }}' `
+        -SmtpPort                    '${{ parameters.smtpPort }}'
+    displayName: 'Generate SVD Document'
+    env:
+      TFS_PAT: $(System.AccessToken)
+
+  # ── JFrog Upload (via ADO tasks) ─────────────────────────────────────────
+  - ${{ if eq(parameters.publishJfrog, true) }}:
+    - task: CopyFiles@2
+      inputs:
+        SourceFolder: '${{ parameters.outputFolder }}'
+        Contents: '*.docx'
+        TargetFolder: '${{ parameters.targetFolder }}'
+    - ${{ if eq(parameters.publishJfrogSvdInfo, true) }}:
+      - template: ../StepTemplates/TemplateSteps-JfrogGeneric.yml
+        parameters:
+          pattern: "${{ parameters.outputFolder }}/$(svdDocFile)"
+          target: "<ARTIFACTORY_GENERIC_REPO>/$(Build.DefinitionName)/$(Build.BuildNumber)/$(svdDocFile)"
+          JfrogBuildName: '$(Build.DefinitionName)-svd'
+          DiscardMaxBuilds: ''
+          DiscardMaxDays: 2
+    - ${{ else }}:
+      - task: JFrogGenericArtifacts@1
+        displayName: 'Upload docx Release Notes'
+        inputs:
+          command: 'Upload'
+          connection: '${{ parameters.artifactoryService }}'
+          specSource: 'taskConfiguration'
+          fileSpec: |
+            {
+                "files": [
+                  {
+                    "pattern": "${{ parameters.outputFolder }}/$(svdDocFile)",
+                    "target": "<ARTIFACTORY_GENERIC_REPO>/$(Build.DefinitionName)/$(Build.BuildNumber)/$(svdDocFile)"
+                  }
+                ]
+            }
+          collectBuildInfo: '${{ parameters.JfrogBuildInfo }}'
+          buildName: ${{ parameters.JfrogBuildName }}
+          buildNumber: ${{ parameters.JfrogBuildNumber }}
+          failNoOp: true
+    - powershell: |
+        $docUrl = "http://<ARTIFACTORY_HOST>/artifactory/<ARTIFACTORY_GENERIC_REPO>/$(Build.DefinitionName)/$(Build.BuildNumber)/$(svdDocFile)"
+        Write-Host ""
+        Write-Host "================================================================"
+        Write-Host "[DOC] Document available for download:"
+        Write-Host "$docUrl"
+        Write-Host "================================================================"
+      displayName: 'Show JFrog document download link'

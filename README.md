@@ -1,141 +1,57 @@
-# Document Generator Serivce
+# docgen-api-gate
 
-## Creating A document Example:
+The HTTP gateway of DocGen. The frontend talks only to this service: it orchestrates document generation, proxies Azure DevOps reads, manages files in MinIO, syncs templates from SharePoint, stores favorites and keeps run diagnostics.
 
-make a POST request to :
-\${service}/jsonDocument/create
+The whole product is described in [docs/system-overview.md](docs/system-overview.md). Also in `docs/`:
 
-## Request Body :
+- [architecture.md](docs/architecture.md): which repository owns what.
+- [logging-conventions.md](docs/logging-conventions.md): rules for log statements.
+- [user-guides/](docs/user-guides/): how each tab of the app is used.
+- [svd/](docs/svd/README.md): generating SVD documents from pipelines and releases.
+- [plans/](docs/plans/): designed but not started work.
 
-### Body:
+## API
 
-```
+| Area | Routes |
+|---|---|
+| generation | `POST /jsonDocument/create`, `POST /jsonDocument/create-test-reporter-flat`, `POST /jsonDocument/validate-mewp-external-files` |
+| Azure DevOps | `/azure/*` (projects, user, queries, fields, tests, git, pipelines, releases), `POST /time-machine/as-of`, `POST /time-machine/compare` |
+| files | `/minio/*` (upload, list, download, delete, buckets) |
+| favorites | `/dataBase/createFavorite`, `getFavorites`, `deleteFavorite/:id` |
+| SharePoint | `/sharepoint/*` (test, list, conflicts, sync templates, configs), `/auth/*` (sign-in and session) |
+| diagnostics | `/diagnostics/*` (runs, issues, events, compare, log ingest) |
+| health | `GET /health`, `GET /ready` |
+
+Routes are defined in `src/routes/JsonDocRoutes.ts`. Azure DevOps calls take the headers `X-Ado-Org-Url` and `X-Ado-PAT`.
+
+### Generation request
+
+`POST /jsonDocument/create` takes the project, the template and a list of content controls:
+
+```json
 {
-  "projectName": "devops",
-  "templateFile": "/templates/SRS.",
+  "projectName": "DevOps",
+  "templateFile": "<template URL in MinIO>",
   "contentControls": [
-    {
-      "title": "required-states-and-modes",
-      "skin": "table",
-      "headingLevel": "3",
-      "data": {
-        "type": "query",
-        "queryId": "64f6d036-8b23-41ba-af98-fe8b93de1258"
-      }
-    }
+    { "title": "required-states-and-modes", "skin": "table", "headingLevel": 3,
+      "data": { "type": "query", "queryId": "<query id>" } }
   ]
 }
 ```
 
-### Content Controls:
+The content control types are listed in the `docgen-content-control` README; `samples/` has request examples.
 
-#### Query based
+Test-based and traceability controls take these `data` forms (`specificSuitesId` is optional):
 
-- "title" - title of the dotx content control placeholder
-
-- "skin" - skin type:
-  - table
-  - paragraph
-- "data" - this section refers to data source for the skin
-  - "type" - type of source could be:
-    - "query" - for query based
-  - "queryId" - if the type is query then needs to specify query id
-
-* headingLevel - the level of heading in which the root will begin
-
-##### Example:
-
-```
-    {
-      "title": "required-states-and-modes",
-      "skin": "table",
-      "headingLevel": "3",
-      "data": {
-        "type": "query",
-        "queryId": "64f6d036-8b23-41ba-af98-fe8b93de1258"
-      }
-    }
+```json
+{ "title": "test-description", "skin": "test-std", "headingLevel": 3,
+  "data": { "type": "test", "planId": 148, "specificSuitesId": [35, 48] } }
 ```
 
-#### Test based
-
-- "title" - title of the dotx content control placeholder
-
-- "skin" - skin type:
-  - test-std
-- "data" - this section refers to data source for the skin
-  - "type" - type of source could be:
-    - "test" - for test based
-  - "planId" - if the type is test based then needs to specify test plan id
-  - "specificSuitesId" - **OPTIONAL** - if intrested in only specific test suites need to specify ids inside an array
-
-* headingLevel - the level of heading in which the root will begin
-
-##### Example:
-
+```json
+{ "title": "trace-query", "skin": "trace-table", "headingLevel": 5,
+  "data": { "type": "query", "queryId": "<query id>" } }
 ```
-
-{
-"title": "required-states-and-modes",
-"skin": "test-std",
-"headingLevel": "3",
-"data": {
-"type": "test",
-"planId": "148"
-"specificSuitesId":[35,48,125]
-}
-}
-
-```
-
-#### Trace Table
-
-this content control can be test based or query based.
-
-- "title" - title of the dotx content control placeholder
-- "skin" - skin type:
-  - trace-table
-- "data" - this section refers to data source for the skin
-  - "type" - type of source could be:
-    - "test" - for test based
-    - "query" - for test based
-  - "planId" - if the type is test based then needs to specify test plan id
-  - "queryId" - if query based
-  - "specificSuitesId" - **OPTIONAL** - if intrested in only specific test suites need to specify ids inside an array
-
-* headingLevel - the level of heading in which the root will begin
-
-##### Example:
-
-```
-
-{
-  "teamProjectName": "devops",
-  "templateFile": "",
-  "contentControls": [
-    {
-      "title": "trace-query",
-      "skin": "trace-table",
-      "headingLevel": 5,
-      "data": {
-        "type": "query",
-        "queryId": "1d9333bb-a300-4443-b519-867e98624a87"
-      }
-    },
-    {
-      "title": "trace-test",
-      "skin": "trace-table",
-      "headingLevel": 6,
-      "data": { "type": "test", "planId": 141 }
-    }
-  ],
-  "collectionName": "testcollection"
-}
-
-
-```
-
-the end!
 
 ## Historical Query Endpoints
 
@@ -170,3 +86,54 @@ Legacy compatibility routes remain available:
 
 `POST /jsonDocument/create` supports Historical Compare report generation with an empty `templateFile`.
 The request should include a `historical-compare-report` content control and the compare payload in `data.compareResult`.
+
+## Settings
+
+| Variables | Purpose |
+|---|---|
+| `dgContentControlUrl`, `jsonToWordPostUrl`, `downloadManagerUrl` | the services it calls |
+| `MINIO_ENDPOINT`, `MINIOSERVER`, `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`, `MINIO_REGION`, `minioPublicEndPoint`, `MINIO_CLIENT_URL` | object storage |
+| `MONGODB_URI` | favorites, diagnostics, SharePoint configuration, sessions |
+| `CLIENT_ID`, `TENANT_ID`, `CLIENT_SECRET`, `REDIRECT_URI`, `SESSION_SECRET` | SharePoint sign-in (rules in `src/util/authConfig.ts`: HTTPS redirect, secret of 32+ characters) |
+| `CORS_ALLOWED_ORIGINS`, `PORT` | web access |
+| `DIAGNOSTICS_*`, `LOG_*`, `DOCUMENT_RUN_RETENTION_DAYS`, `JAEGER_ENDPOINT` | logging and diagnostics |
+| `UPLOAD_MAX_FILE_SIZE_BYTES`, `API_JSON_BODY_MAX_BYTES`, `MEWP_EXTERNAL_*`, `CC_HISTORICAL_TIMEOUT_MS`, `SHUTDOWN_TIMEOUT_MS` | limits and timeouts |
+
+Keep secrets in the deployment's secret store, never in files in this repository.
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `src/controllers/` | generation, data provider, MinIO, database, SharePoint, auth, diagnostics |
+| `src/helpers/`, `src/services/` | document orchestration, SharePoint, auth and diagnostics services |
+| `src/models/`, `src/util/` | MongoDB models, logging, auth configuration |
+| `download-manager/` | Python service that fetches attachments (image `docgen-download-manager`) |
+| `s3-initializer/` | prepares the MinIO buckets (image `docgen-initializer`) |
+| `mongodb-initializer/` | MongoDB image (`docgen-mongodb`) |
+
+## Develop
+
+Node 22 (the version of the image).
+
+```bash
+npm ci
+npm run dev        # listens on PORT, 3000 by default
+npm test
+npm run lint
+npm run build
+```
+
+`docker-compose.yml` shows the settings of a full local stack.
+
+## Release
+
+Today (GitHub Actions, merge to `main`): `release.yml` tests, bumps the version and pushes `elisradevops/docgen-api-gate`. Each helper image has its own workflow (`dg-download-manager.yml`, `initializer-release.yml`, `mongodb-init-release.yml`).
+
+After the move to Azure DevOps Server, the pipelines there must do the same and push to the JFrog Docker repository with exact version tags.
+
+## Rules
+
+- Keep request handling and integrations here; document logic belongs in content-control, rendering in json-to-word.
+- Keep the existing tracing (Jaeger) and run-context logging on new flows.
+- Never log tokens, PATs or request bodies that may hold them.
