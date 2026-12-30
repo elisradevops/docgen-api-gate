@@ -2,7 +2,13 @@
 
 The HTTP gateway of DocGen. The frontend talks only to this service: it orchestrates document generation, proxies Azure DevOps reads, manages files in MinIO, syncs templates from SharePoint, stores favorites and keeps run diagnostics.
 
-The whole product is described in [docs/system-overview.md](docs/system-overview.md).
+The whole product is described in [docs/system-overview.md](docs/system-overview.md). Also in `docs/`:
+
+- [architecture.md](docs/architecture.md): which repository owns what.
+- [logging-conventions.md](docs/logging-conventions.md): rules for log statements.
+- [user-guides/](docs/user-guides/): how each tab of the app is used.
+- [svd/](docs/svd/README.md): generating SVD documents from pipelines and releases.
+- [plans/](docs/plans/): designed but not started work.
 
 ## API
 
